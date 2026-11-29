@@ -1,18 +1,23 @@
 import type { Request, Response } from 'express';
-import type { CreateAuditLogInput, ListAuditLogQuery } from '../dtos/auditLog.dto.ts';
-import { getUser } from '../middlewares/auth.ts';
+import type { ListAuditLogQuery } from '../dtos/auditLog.dto.ts';
+import type { IdParam } from '../dtos/common.dto.ts';
 import { getValidated } from '../middlewares/validate.ts';
 import { auditLogService } from '../services/auditLogService.ts';
-import { created, ok } from '../utils/response.ts';
 
+/**
+ * Bentuk respons audit mengikuti soal Tugas 5:
+ *   daftar -> { status, data: { items, pagination } }
+ *   detail -> { status, data: { ...satu audit } }
+ */
 export const auditLogController = {
   async list(_req: Request, res: Response) {
-    const { rows, meta } = await auditLogService.list(getValidated<ListAuditLogQuery>(res, 'query'));
-    ok(res, 'Daftar audit log berhasil diambil', rows, meta);
+    const data = await auditLogService.list(getValidated<ListAuditLogQuery>(res, 'query'));
+    res.status(200).json({ status: 'success', data });
   },
 
-  async create(req: Request, res: Response) {
-    const body = getValidated<CreateAuditLogInput>(res, 'body');
-    created(res, 'Audit log berhasil dicatat', await auditLogService.create(body, getUser(req)));
+  async getById(_req: Request, res: Response) {
+    const { id } = getValidated<IdParam>(res, 'params');
+    const data = await auditLogService.getById(id); // 404 kalau tidak ada
+    res.status(200).json({ status: 'success', data });
   },
 };

@@ -67,5 +67,36 @@ export const auditLogs = mssqlTable('AUDIT_LOGS', {
   target_table: nvarchar({ length: 50 }).notNull(),
   target_id: int().notNull(),
   metadata: nvarchar({ length: 'max' }),
-  timestamp: datetime2('created_at').notNull().default(sql`SYSDATETIME()`),
+  // Tugas 5 (mengikuti praktikum P9): disimpan dalam UTC, frontend menampilkan zona waktu browser.
+  created_at: datetime2().notNull().default(sql`SYSUTCDATETIME()`),
+});
+
+/**
+ * Tugas 5 - baseline order (mengikuti skema Pertemuan 08 yang dipakai praktikum P9).
+ * Dibuat oleh database/06-tugas5-orders.sql (hanya kalau tabelnya belum ada).
+ */
+export const orders = mssqlTable('ORDERS', {
+  id: int().identity().primaryKey(),
+  order_code: nvarchar({ length: 30 }).notNull(),
+  customer_id: int().notNull(),
+  customer_name: nvarchar({ length: 80 }).notNull(),
+  phone: nvarchar({ length: 20 }).notNull(),
+  payment_method: nvarchar({ length: 20 }).notNull(),
+  note: nvarchar({ length: 200 }),
+  total: int().notNull(),
+  status: nvarchar({ length: 20 }).notNull().default('confirmed'),
+  created_at: datetime2().notNull().default(sql`SYSUTCDATETIME()`),
+});
+
+/** Item pesanan menyimpan SNAPSHOT nama & harga menu saat checkout. */
+export const orderItems = mssqlTable('ORDER_ITEMS', {
+  id: int().identity().primaryKey(),
+  order_id: int().notNull(),
+  menu_id: int(),
+  stall_id: int(),
+  stall_name: nvarchar({ length: 100 }),
+  menu_name: nvarchar({ length: 100 }).notNull(),
+  unit_price: int().notNull(),
+  quantity: int().notNull(),
+  subtotal: int().notNull(),
 });

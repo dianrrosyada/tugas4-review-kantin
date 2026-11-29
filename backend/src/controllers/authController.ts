@@ -3,6 +3,7 @@ import type { LoginInput, RegisterInput } from '../dtos/auth.dto.ts';
 import { getUser } from '../middlewares/auth.ts';
 import { getValidated } from '../middlewares/validate.ts';
 import { authService } from '../services/authService.ts';
+import { getRequestContext } from '../utils/requestContext.ts';
 import { created, ok } from '../utils/response.ts';
 
 export const authController = {
@@ -11,8 +12,15 @@ export const authController = {
     created(res, 'Registrasi berhasil', { user });
   },
 
-  async login(_req: Request, res: Response) {
-    ok(res, 'Login berhasil', await authService.login(getValidated<LoginInput>(res, 'body')));
+  async login(req: Request, res: Response) {
+    const result = await authService.login(getValidated<LoginInput>(res, 'body'), getRequestContext(req));
+    ok(res, 'Login berhasil', result);
+  },
+
+  /** POST /auth/logout: user dari token, ip_address & user_agent dari request. */
+  async logout(req: Request, res: Response) {
+    await authService.logout(getUser(req), getRequestContext(req));
+    ok(res, 'Logout berhasil. Hapus token di sisi client.');
   },
 
   /** Identitas diambil dari token (tanpa query database). */

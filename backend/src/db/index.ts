@@ -21,6 +21,15 @@ async function createDb() {
 
 export type Db = Awaited<ReturnType<typeof createDb>>;
 
+/** Objek transaksi Drizzle (parameter callback `db.transaction`). */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Koneksi biasa ATAU transaksi. Repository yang menerima parameter ini bisa dipanggil
+ * di luar transaksi (pakai pool) maupun di dalam transaksi (pakai `tx`).
+ */
+export type DbExecutor = Db | Tx;
+
 // Satu pool koneksi dipakai bersama (singleton). Kalau gagal konek, boleh dicoba lagi.
 let dbPromise: Promise<Db> | undefined;
 
@@ -30,4 +39,33 @@ export function getDb(): Promise<Db> {
     throw err;
   });
   return dbPromise;
+}
+
+/**
+ * Jalankan beberapa query dalam SATU transaksi SQL Server (sama seperti `withTransaction` praktikum P9).
+ * Callback selesai tanpa error -> COMMIT; ada error -> ROLLBACK lalu error dilempar ulang.
+ * Dipakai supaya mutasi data dan catatan audit-nya tersimpan bersama atau batal bersama.
+ *
+ * Kalau SQL Server sudah membatalkan transaksi lebih dulu, perintah ROLLBACK dari driver bisa ikut
+ * gagal. Error rollback itu diabaikan dan yang dilempar tetap error ASLI dari callback.
+ */
+export async function withTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  const db = await getDb();
+  let failedInWork = false;
+  let workError: unknown;
+
+  try {
+    return await db.transaction(async (tx) => {
+      try {
+        return await work(tx);
+      } catch (err) {
+        failedInWork = true;
+        workError = err;
+        throw err;
+      }
+    });
+  } catch (err) {
+    if (failedInWork) throw workError;
+    throw err;
+  }
 }

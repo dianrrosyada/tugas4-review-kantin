@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte } from 'drizzle-orm';
-import { getDb } from '../db/index.ts';
+import { getDb, type DbExecutor } from '../db/index.ts';
 import { likes, reviews, users } from '../db/schema.ts';
 import type { ListReviewQuery } from '../dtos/review.dto.ts';
 
@@ -56,14 +56,15 @@ export const reviewRepository = {
     return rows[0];
   },
 
-  async create(data: typeof reviews.$inferInsert) {
-    const db = await getDb();
+  /** `exec` opsional: isi dengan `tx` supaya query ikut transaksi yang sama dengan audit-nya. */
+  async create(data: typeof reviews.$inferInsert, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     const [row] = await db.insert(reviews).output({ id: reviews.id }).values(data);
     return row!.id;
   },
 
-  async delete(id: number) {
-    const db = await getDb();
+  async delete(id: number, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     await db.delete(reviews).where(eq(reviews.id, id));
   },
 

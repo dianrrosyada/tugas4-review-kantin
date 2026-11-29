@@ -1,5 +1,7 @@
 import axios, { type AxiosResponse } from 'axios';
 import { clearToken, getToken } from './auth-storage';
+import { toAuditParams } from './audit-query';
+import type { AuditLog, AuditLogPage, AuditQuery } from '../types/audit';
 import type {
   ApiEnvelope,
   ApiErrorDetail,
@@ -86,9 +88,11 @@ http.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     const apiError = toApiError(error);
-    const isLoginRequest = axios.isAxiosError(error) && error.config?.url?.includes('/auth/login');
+    const url = axios.isAxiosError(error) ? (error.config?.url ?? '') : '';
+    // Login gagal dan logout dengan token kedaluwarsa bukan "sesi berakhir" yang perlu diumumkan.
+    const isAuthRequest = url.includes('/auth/login') || url.includes('/auth/logout');
 
-    if (apiError.status === 401 && getToken() && !isLoginRequest) {
+    if (apiError.status === 401 && getToken() && !isAuthRequest) {
       clearToken();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
@@ -163,4 +167,32 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResult> {
 /** GET /auth/me — memeriksa token dan mengambil identitas user yang sedang login. */
 export async function getMe(): Promise<AuthUser> {
   return (await unwrap<AuthUser>(http.get('/auth/me'))).data;
+}
+
+/**
+ * POST /auth/logout — Tugas 5: backend mencatat audit LOGOUT (ip_address, user_agent, result).
+ * Token tetap dihapus di sisi client oleh AuthProvider, apa pun hasil request ini.
+ */
+export async function logoutUser(): Promise<void> {
+  await unwrap<null>(http.post('/auth/logout'));
+}
+
+// -------------------------------------------------------------- AUDIT LOGS (admin)
+
+/**
+ * GET /audit-logs — query: page, pageSize, action, targetTable, targetId, userId, from, to.
+ * Respons: { status, data: { items, pagination } }.
+ */
+export async function getAuditLogs(query: AuditQuery): Promise<AuditLogPage> {
+  const envelope = await unwrap<AuditLogPage>(http.get('/audit-logs', { params: toAuditParams(query) }));
+  const data = envelope.data;
+  if (!data || !Array.isArray(data.items) || !data.pagination) {
+    throw new ApiError('Respons audit log tidak memiliki format yang valid.', 200);
+  }
+  return data;
+}
+
+/** GET /audit-logs/:id — satu catatan audit; 404 kalau tidak ada. */
+export async function getAuditLogById(id: number): Promise<AuditLog> {
+  return (await unwrap<AuditLog>(http.get(`/audit-logs/${id}`))).data;
 }

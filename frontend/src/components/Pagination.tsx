@@ -5,6 +5,8 @@ import type { PageMeta } from '../types/stall';
 interface PaginationProps {
   meta: PageMeta;
   onPageChange: (page: number) => void;
+  /** Label aksesibilitas, mis. "Halaman audit log". */
+  label?: string;
 }
 
 function buildPages(current: number, total: number): number[] {
@@ -13,11 +15,11 @@ function buildPages(current: number, total: number): number[] {
   return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 }
 
-function Pagination({ meta, onPageChange }: PaginationProps) {
+function Pagination({ meta, onPageChange, label = 'Halaman daftar warung' }: PaginationProps) {
   if (meta.total_pages <= 1) return null;
 
   return (
-    <nav className="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label="Halaman daftar warung">
+    <nav className="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label={label}>
       <button
         type="button"
         onClick={() => onPageChange(meta.page - 1)}

@@ -1,11 +1,30 @@
-import { LogIn, LogOut, UserPlus, UtensilsCrossed } from 'lucide-react';
-import { Link, NavLink } from 'react-router-dom';
+import { Loader2, LogIn, LogOut, ScrollText, UserPlus, UtensilsCrossed } from 'lucide-react';
+import { useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { btnPrimary, btnSecondary, btnSmall } from '../lib/ui';
 import RoleBadge from './RoleBadge';
 
+const navClass = (isActive: boolean) =>
+  `inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition ${
+    isActive ? 'bg-primary-soft text-primary' : 'text-text-muted hover:text-primary'
+  }`;
+
 function AppHeader() {
   const { user, status, logout } = useAuth();
+  const { pathname } = useLocation();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  // "Warung" aktif di beranda dan semua halaman /stalls/...
+  const stallsActive = pathname === '/' || pathname.startsWith('/stalls');
+
+  async function handleLogout(): Promise<void> {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
@@ -20,18 +39,16 @@ function AppHeader() {
           <span className="font-heading text-lg font-bold tracking-tight text-text">Review Kantin</span>
         </Link>
 
-        <nav aria-label="Navigasi utama">
-          <NavLink
-            to="/"
-            end={false}
-            className={({ isActive }) =>
-              `rounded-full px-4 py-2 text-sm font-medium transition ${
-                isActive ? 'bg-primary-soft text-primary' : 'text-text-muted hover:text-primary'
-              }`
-            }
-          >
+        <nav aria-label="Navigasi utama" className="flex items-center gap-1">
+          <Link to="/" className={navClass(stallsActive)} aria-current={stallsActive ? 'page' : undefined}>
             Warung
-          </NavLink>
+          </Link>
+          {user?.role === 'admin' ? (
+            <NavLink to="/audit-logs" className={({ isActive }) => navClass(isActive)}>
+              <ScrollText className="size-4" aria-hidden="true" />
+              Audit Log
+            </NavLink>
+          ) : null}
         </nav>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -43,9 +60,18 @@ function AppHeader() {
                 <span className="max-w-40 truncate">{user.name}</span>
                 <RoleBadge role={user.role} />
               </div>
-              <button type="button" onClick={logout} className={`${btnSecondary} ${btnSmall}`}>
-                <LogOut className="size-4" aria-hidden="true" />
-                Keluar
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                disabled={isLoggingOut}
+                className={`${btnSecondary} ${btnSmall}`}
+              >
+                {isLoggingOut ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LogOut className="size-4" aria-hidden="true" />
+                )}
+                {isLoggingOut ? 'Keluar...' : 'Keluar'}
               </button>
             </>
           ) : (

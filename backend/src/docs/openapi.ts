@@ -6,7 +6,7 @@ import { createMenuItemDto, updateMenuItemDto } from '../dtos/menuItem.dto.ts';
 import { createReviewDto } from '../dtos/review.dto.ts';
 import { createLikeDto } from '../dtos/like.dto.ts';
 import { updateFlagStatusDto } from '../dtos/flag.dto.ts';
-import { createAuditLogDto } from '../dtos/auditLog.dto.ts';
+import { createOrderDto, updateOrderStatusDto } from '../dtos/order.dto.ts';
 
 /* ------------------------------------------------------------------ helpers */
 type Obj = Record<string, any>;
@@ -31,13 +31,13 @@ const ERR: Record<number, Obj> = {
   500: { description: 'Kesalahan server', content: json(ref('ServerError')) },
 };
 
-const okResponse = (description: string, data: Obj | null, paged = false) => ({
+const okResponse = (description: string, data: Obj | null, paged = false, withMessage = true) => ({
   description,
   content: json({
     type: 'object',
     properties: {
       status: { type: 'string', example: 'success' },
-      message: { type: 'string' },
+      ...(withMessage ? { message: { type: 'string' } } : {}),
       data: data ?? { type: 'null' },
       ...(paged ? { meta: ref('PageMeta') } : {}),
     },
@@ -51,6 +51,14 @@ const idParam = {
   description: 'ID (bilangan bulat, lebih dari 0)',
   schema: { type: 'integer' },
   example: 1,
+};
+
+const auditIdParam = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  description: 'ID audit log (bilangan bulat, lebih dari 0)',
+  schema: { type: 'string' },
 };
 
 const query = (name: string, schema: Obj, description: string, example?: unknown) => ({
@@ -81,7 +89,8 @@ interface OpConfig {
   access: Access;
   params?: Obj[];
   body?: Obj;
-  success: { code: 200 | 201; description: string; data: Obj | null; paged?: boolean };
+  /** withMessage: false -> respons hanya { status, data } (format audit log Tugas 5). */
+  success: { code: 200 | 201; description: string; data: Obj | null; paged?: boolean; withMessage?: boolean };
   /** kode error spesifik endpoint; 401/403 ditambahkan otomatis dari `access`. Boleh [kode, deskripsi]. */
   errors: Array<number | [number, string]>;
 }
@@ -89,7 +98,9 @@ interface OpConfig {
 function op(tag: string, c: OpConfig) {
   const secured = c.access !== 'public';
   const hasForbidden = typeof c.access === 'object';
-  const responses: Obj = { [c.success.code]: okResponse(c.success.description, c.success.data, c.success.paged) };
+  const responses: Obj = {
+    [c.success.code]: okResponse(c.success.description, c.success.data, c.success.paged, c.success.withMessage ?? true),
+  };
 
   for (const e of c.errors) {
     if (Array.isArray(e)) responses[e[0]] = errorResponse(e[1]);
@@ -242,14 +253,63 @@ const schemas: Obj = {
   },
   AuditLog: {
     type: 'object',
+    description: '`userName` dan `userEmail` tidak disimpan di AUDIT_LOGS; diambil dari USERS lewat JOIN saat dibaca.',
+    properties: {
+      id: { type: 'integer', example: 21 },
+      userId: { type: 'integer', example: 1 },
+      userName: nullable('string', { example: 'Admin Kantin' }),
+      userEmail: nullable('string', { example: 'admin@kantin.test' }),
+      action: { type: 'string', example: 'LOGOUT' },
+      targetTable: { type: 'string', example: 'USERS' },
+      targetId: { type: 'integer', example: 1 },
+      metadata: {
+        type: ['object', 'string', 'null'],
+        example: { role: 'admin', ip_address: '::1', user_agent: 'Mozilla/5.0', result: 'success' },
+      },
+      createdAt: { type: 'string', format: 'date-time', example: '2026-11-11T10:15:00.000Z' },
+    },
+  },
+  OrderItem: {
+    type: 'object',
+    properties: {
+      menu_id: nullable('integer', { example: 1 }),
+      menu_name: { type: 'string', example: 'Kwetiau Goreng' },
+      stall_id: nullable('integer', { example: 1 }),
+      stall_name: nullable('string', { example: 'Warung Bu Tini' }),
+      unit_price: { type: 'integer', example: 15000 },
+      quantity: { type: 'integer', example: 2 },
+      subtotal: { type: 'integer', example: 30000 },
+    },
+  },
+  Order: {
+    type: 'object',
     properties: {
       id: { type: 'integer', example: 1 },
-      user_id: { type: 'integer', example: 1 },
-      action: { type: 'string', example: 'RESOLVE_FLAG' },
-      target_table: { type: 'string', example: 'FLAGS' },
-      target_id: { type: 'integer', example: 3 },
-      metadata: nullable('string', { example: '{"new_status":"resolved"}' }),
-      timestamp: { type: 'string', format: 'date-time' },
+      order_code: { type: 'string', example: 'ORD-20261127-1A2B3C4D' },
+      customer_id: { type: 'integer', example: 12 },
+      customer_name: { type: 'string', example: 'Bagas' },
+      phone: { type: 'string', example: '081234567890' },
+      payment_method: { type: 'string', enum: ['cash', 'qris', 'transfer'] },
+      note: nullable('string'),
+      total: { type: 'integer', example: 30000, description: 'Dihitung server dari harga menu' },
+      status: { type: 'string', enum: ['confirmed', 'completed', 'cancelled'] },
+      created_at: { type: 'string', format: 'date-time' },
+      items: { type: 'array', items: ref('OrderItem') },
+    },
+  },
+  AuditLogPage: {
+    type: 'object',
+    properties: {
+      items: { type: 'array', items: ref('AuditLog') },
+      pagination: {
+        type: 'object',
+        properties: {
+          page: { type: 'integer', example: 1 },
+          pageSize: { type: 'integer', example: 20 },
+          total: { type: 'integer', example: 1 },
+          totalPages: { type: 'integer', example: 1, description: 'ceil(total / pageSize), dari baris yang lolos filter' },
+        },
+      },
     },
   },
   AuthUser: {
@@ -302,11 +362,21 @@ const paths: Obj = {
     post: op('AUTH', {
       summary: 'Login dan terima token JWT',
       description:
-        'Token dikirim di header `Authorization: Bearer <token>` pada endpoint yang membutuhkan login. Di Swagger UI: tekan tombol **Authorize** lalu tempel token.',
+        'Token dikirim di header `Authorization: Bearer <token>` pada endpoint yang membutuhkan login. Di Swagger UI: tekan tombol **Authorize** lalu tempel token. Tugas 5: setiap login yang berhasil mencatat audit `LOGIN` (role, ip_address, user_agent, result). Login gagal tidak dicatat karena tidak ada hasil autentikasi.',
       access: 'public',
       body: bodyOf(loginDto, { email: 'admin@kantin.test', password: 'rahasia123' }),
       success: { code: 200, description: 'Login berhasil, token dikembalikan', data: ref('LoginResult') },
       errors: [400, [401, 'Email atau password salah'], 500],
+    }),
+  },
+  '/auth/logout': {
+    post: op('AUTH', {
+      summary: 'Logout (mencatat audit LOGOUT)',
+      description:
+        'JWT bersifat stateless, jadi token tetap dihapus di sisi client. Server mencatat audit `LOGOUT` (role, ip_address, user_agent, result) secara best-effort: kalau penulisan audit gagal, logout tetap 200.',
+      access: 'login',
+      success: { code: 200, description: 'Logout berhasil', data: null },
+      errors: [500],
     }),
   },
   '/auth/me': {
@@ -549,32 +619,82 @@ const paths: Obj = {
     }),
   },
 
-  '/audit-logs': {
-    get: op('AUDIT_LOGS', {
-      summary: 'Daftar audit log (pagination)',
-      access: ADMIN,
-      params: [
-        ...pageParams,
-        query('user_id', { type: 'integer' }, 'Filter berdasarkan pelaku'),
-        query('action', { type: 'string' }, 'Filter aksi', 'RESOLVE_FLAG'),
-        query('target_table', { type: 'string' }, 'Filter tabel target', 'FLAGS'),
-      ],
-      success: { code: 200, description: 'Daftar audit log + meta pagination', data: arrayOf('AuditLog'), paged: true },
+  '/orders': {
+    get: op('ORDERS', {
+      summary: 'Daftar pesanan (admin: semua, customer: miliknya)',
+      access: { roles: ['admin', 'customer'], ownership: 'customer hanya melihat pesanannya sendiri' },
+      params: [...pageParams, query('status', { type: 'string', enum: ['confirmed', 'completed', 'cancelled'] }, 'Filter status')],
+      success: { code: 200, description: 'Daftar pesanan + item_count + meta pagination', data: arrayOf('Order'), paged: true },
       errors: [400, 500],
     }),
-    post: op('AUDIT_LOGS', {
-      summary: 'Catat audit log',
+    post: op('ORDERS', {
+      summary: 'Checkout (customer) + audit CREATE_ORDER',
       description:
-        'Pelaku (`user_id`) dicatat dari token. `metadata` boleh berupa object (disimpan sebagai JSON string) atau string biasa.',
-      access: ADMIN,
-      body: bodyOf(createAuditLogDto, {
-        action: 'RESOLVE_FLAG',
-        target_table: 'FLAGS',
-        target_id: 1,
-        metadata: { note: 'review dihapus' },
+        'Harga dan total dihitung server dari MENU_ITEMS. INSERT ORDERS + ORDER_ITEMS + audit `CREATE_ORDER` `{ orderCode, total, itemCount, status, items }` dalam satu transaksi.',
+      access: { roles: ['customer'] },
+      body: bodyOf(createOrderDto, {
+        customer_name: 'Bagas',
+        phone: '0812-3456-7890',
+        payment_method: 'qris',
+        note: 'Tidak pedas',
+        items: [
+          { menu_item_id: 1, quantity: 2 },
+          { menu_item_id: 2, quantity: 1 },
+        ],
       }),
-      success: { code: 201, description: 'Audit log dicatat', data: ref('AuditLog') },
+      success: { code: 201, description: 'Pesanan dibuat (status confirmed)', data: ref('Order') },
+      errors: [400, [404, 'Ada menu yang tidak ditemukan'], [409, 'Ada menu yang sedang habis'], 500],
+    }),
+  },
+  '/orders/{id}': {
+    get: op('ORDERS', {
+      summary: 'Detail pesanan',
+      access: { roles: ['admin', 'customer'], ownership: 'customer hanya pesanannya sendiri' },
+      params: [idParam],
+      success: { code: 200, description: 'Detail pesanan + item', data: ref('Order') },
+      errors: [400, [404, 'Pesanan tidak ditemukan'], 500],
+    }),
+  },
+  '/orders/{id}/status': {
+    patch: op('ORDERS', {
+      summary: 'Ubah status pesanan (admin) + audit UPDATE_ORDER_STATUS',
+      description:
+        'Hanya dari `confirmed` ke `completed`/`cancelled`. UPDATE + audit `UPDATE_ORDER_STATUS` `{ orderCode, before, after }` dalam satu transaksi.',
+      access: ADMIN,
+      params: [idParam],
+      body: bodyOf(updateOrderStatusDto, { status: 'completed' }),
+      success: { code: 200, description: 'Status diperbarui', data: ref('Order') },
+      errors: [400, [404, 'Pesanan tidak ditemukan'], [409, 'Status pesanan sudah final'], 500],
+    }),
+  },
+  '/audit-logs': {
+    get: op('AUDIT_LOGS', {
+      summary: 'Daftar audit log (filter + pagination di database)',
+      description:
+        'Semua filter digabung dengan AND. Diurutkan `created_at DESC, id DESC`. Parameter yang tidak dikenal ditolak 400, `from` > `to` ditolak 400.',
+      access: ADMIN,
+      params: [
+        query('page', { type: 'string' }, 'Nomor halaman (minimal 1)'),
+        query('pageSize', { type: 'string' }, 'Jumlah data per halaman (1 sampai 100)'),
+        query('action', { type: 'string' }, 'Aksi, cocok persis, maksimal 50 karakter'),
+        query('targetTable', { type: 'string' }, 'Tabel target, cocok persis, maksimal 50 karakter'),
+        query('targetId', { type: 'string' }, 'ID data target (bilangan bulat positif)'),
+        query('userId', { type: 'string' }, 'ID pelaku (bilangan bulat positif)'),
+        query('from', { type: 'string' }, 'YYYY-MM-DD, mulai awal hari (inklusif)'),
+        query('to', { type: 'string' }, 'YYYY-MM-DD, sampai akhir hari (inklusif)'),
+      ],
+      success: { code: 200, description: '{ status, data: { items, pagination } }', data: ref('AuditLogPage'), withMessage: false },
       errors: [400, 500],
+    }),
+  },
+  '/audit-logs/{id}': {
+    get: op('AUDIT_LOGS', {
+      summary: 'Detail satu audit log',
+      description: 'Bentuk objek sama dengan item pada daftar, termasuk `userName` dan `userEmail` (JOIN ke USERS).',
+      access: ADMIN,
+      params: [auditIdParam],
+      success: { code: 200, description: '{ status, data }', data: ref('AuditLog'), withMessage: false },
+      errors: [400, [404, 'Audit log tidak ditemukan'], 500],
     }),
   },
 };
@@ -586,7 +706,7 @@ export const openapiSpec = {
     title: 'Review Kantin API',
     version: '2.0.0',
     description:
-      'REST API sistem review kantin (Express.js + Drizzle ORM + SQL Server).',
+      'REST API sistem review kantin (Express.js + Drizzle ORM + SQL Server). Tugas 5: LOGIN/LOGOUT serta mutasi menu, pesanan, kantin, dan review otomatis tercatat di AUDIT_LOGS. Semua endpoint juga bisa dipanggil dengan prefix `/api` (alias dari `/api/v1`), mis. `GET /api/audit-logs`.',
   },
   servers: [{ url: '/api/v1', description: 'API v1' }],
   tags: [
@@ -597,7 +717,8 @@ export const openapiSpec = {
     { name: 'REVIEWS', description: 'Publik: lihat; Penulis: hapus review sendiri; Admin: hapus review siapa pun' },
     { name: 'LIKES', description: 'Semua yang login (semua role): like & batalkan like sendiri; Admin: batalkan like siapa pun' },
     { name: 'FLAGS', description: 'Admin: lihat laporan & ubah statusnya' },
-    { name: 'AUDIT_LOGS', description: 'Admin: lihat & catat audit log' },
+    { name: 'ORDERS', description: 'Tugas 5 (baseline praktikum): Customer checkout; Admin memproses status. Setiap mutasi tercatat di audit log.' },
+    { name: 'AUDIT_LOGS', description: 'Admin: lihat daftar & detail audit log. Audit hanya ditulis oleh backend (append-only), jadi tidak ada endpoint tulis.' },
   ],
   paths,
   components: {

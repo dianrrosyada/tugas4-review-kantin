@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { type Application } from 'express';
+import express, { type Application, type Router } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { sql } from 'drizzle-orm';
 import { getDb } from './db/index.ts';
@@ -11,6 +11,7 @@ import { reviewRouter } from './routes/reviewRouter.ts';
 import { likeRouter } from './routes/likeRouter.ts';
 import { flagRouter } from './routes/flagRouter.ts';
 import { auditLogRouter } from './routes/auditLogRouter.ts';
+import { orderRouter } from './routes/orderRouter.ts';
 import { notFoundHandler } from './middlewares/notFound.ts';
 import { errorHandler } from './middlewares/errorHandler.ts';
 import { corsMiddleware } from './middlewares/cors.ts';
@@ -46,14 +47,23 @@ app.use(
   }),
 );
 
-app.use('/api/v1/auth', authRouter); // register & login (publik), me (login)
-app.use('/api/v1/users', userRouter);
-app.use('/api/v1/stalls', stallRouter);
-app.use('/api/v1/menu-items', menuItemRouter);
-app.use('/api/v1/reviews', reviewRouter);
-app.use('/api/v1/likes', likeRouter);
-app.use('/api/v1/flags', flagRouter);
-app.use('/api/v1/audit-logs', auditLogRouter);
+const apiRoutes: Array<[string, Router]> = [
+  ['/auth', authRouter], // register & login (publik), me & logout (login)
+  ['/users', userRouter],
+  ['/stalls', stallRouter],
+  ['/menu-items', menuItemRouter],
+  ['/reviews', reviewRouter],
+  ['/likes', likeRouter],
+  ['/flags', flagRouter],
+  ['/audit-logs', auditLogRouter],
+  ['/orders', orderRouter], // Tugas 5: baseline order + audit
+];
+
+// Prefix utama /api/v1 (sejak Tugas 2, dipakai frontend). Tugas 5: /api juga dibuka sebagai alias,
+// supaya URL persis seperti di soal (mis. GET /api/audit-logs) ikut berjalan. Router-nya sama.
+for (const prefix of ['/api/v1', '/api']) {
+  for (const [path, router] of apiRoutes) app.use(`${prefix}${path}`, router);
+}
 
 // 404 untuk rute yang tidak dikenal, lalu error handling terpusat (paling akhir).
 app.use(notFoundHandler);

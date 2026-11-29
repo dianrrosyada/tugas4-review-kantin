@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import RequireRole from './components/RequireRole';
+import AuditLogPage from './pages/AuditLogPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import RegisterPage from './pages/RegisterPage';
@@ -32,6 +33,16 @@ function App() {
           element={
             <RequireRole roles={['owner', 'admin']}>
               <StallFormPage />
+            </RequireRole>
+          }
+        />
+
+        {/* Tugas 5: audit log khusus admin. Backend tetap menjawab 401/403 untuk selain admin. */}
+        <Route
+          path="audit-logs"
+          element={
+            <RequireRole roles={['admin']}>
+              <AuditLogPage />
             </RequireRole>
           }
         />

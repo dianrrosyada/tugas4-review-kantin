@@ -8,7 +8,8 @@ export interface AuthContextValue {
   status: AuthStatus;
   login: (payload: LoginPayload) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<AuthUser>;
-  logout: () => void;
+  /** Memanggil POST /auth/logout (audit LOGOUT) lalu menghapus token di sisi client. */
+  logout: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

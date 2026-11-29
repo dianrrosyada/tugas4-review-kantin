@@ -32,9 +32,9 @@ export const stallController = {
     ok(res, 'Kantin berhasil diperbarui', await stallService.update(id, body, getUser(req)));
   },
 
-  async remove(_req: Request, res: Response) {
+  async remove(req: Request, res: Response) {
     const { id } = getValidated<IdParam>(res, 'params');
-    await stallService.remove(id);
+    await stallService.remove(id, getUser(req));
     ok(res, 'Kantin berhasil dihapus');
   },
 };

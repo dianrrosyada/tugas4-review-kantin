@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { optionalId, paginationDto, requiredError, strictBody } from './common.dto.ts';
 
-export const createMenuItemDto = strictBody({
+/** Field menu tanpa nilai default (dipakai bersama oleh create dan update). */
+const menuItemFields = {
   stall_id: z
     .number({ error: requiredError('stall_id', 'angka') })
     .int('stall_id harus bilangan bulat')
@@ -15,11 +16,23 @@ export const createMenuItemDto = strictBody({
     .number({ error: requiredError('price', 'angka') })
     .int('price harus bilangan bulat')
     .min(0, 'price minimal 0'),
-  is_available: z.boolean({ error: 'is_available harus berupa boolean' }).default(true),
+  is_available: z.boolean({ error: 'is_available harus berupa boolean' }),
+};
+
+export const createMenuItemDto = strictBody({
+  ...menuItemFields,
+  is_available: menuItemFields.is_available.default(true),
 });
 
-export const updateMenuItemDto = createMenuItemDto
-  .omit({ stall_id: true })
+/**
+ * PUT: semua field opsional, TANPA default. (Sebelumnya `.partial()` di atas schema create ikut
+ * mengisi is_available = true walau tidak dikirim, sehingga menu yang habis bisa "tersedia" lagi.)
+ */
+export const updateMenuItemDto = strictBody({
+  name: menuItemFields.name,
+  price: menuItemFields.price,
+  is_available: menuItemFields.is_available,
+})
   .partial()
   .refine((d) => Object.keys(d).length > 0, { message: 'Minimal satu field harus diisi' });
 

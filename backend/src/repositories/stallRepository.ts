@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gte, like, or, sql } from 'drizzle-orm';
-import { getDb } from '../db/index.ts';
+import { getDb, type DbExecutor } from '../db/index.ts';
 import { reviews, stalls } from '../db/schema.ts';
 import type { ListStallQuery } from '../dtos/stall.dto.ts';
 
@@ -46,25 +46,26 @@ export const stallRepository = {
     return rows[0];
   },
 
-  async create(data: typeof stalls.$inferInsert) {
-    const db = await getDb();
+  /** `exec` opsional: isi dengan `tx` supaya query ikut transaksi yang sama dengan audit-nya. */
+  async create(data: typeof stalls.$inferInsert, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     const [row] = await db.insert(stalls).output({ id: stalls.id }).values(data);
     return row!.id;
   },
 
-  async update(id: number, data: Partial<typeof stalls.$inferInsert>) {
-    const db = await getDb();
+  async update(id: number, data: Partial<typeof stalls.$inferInsert>, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     await db.update(stalls).set(data).where(eq(stalls.id, id));
   },
 
-  async delete(id: number) {
-    const db = await getDb();
+  async delete(id: number, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     await db.delete(stalls).where(eq(stalls.id, id));
   },
 
   /** Hitung ulang avg_rating & review_count dari tabel REVIEWS. */
-  async recalcRating(stallId: number) {
-    const db = await getDb();
+  async recalcRating(stallId: number, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     const [agg] = await db
       .select({
         // CAST supaya AVG tidak dibulatkan sebagai integer oleh SQL Server

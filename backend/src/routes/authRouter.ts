@@ -12,3 +12,5 @@ authRouter.post('/login', validate(loginDto, 'body'), authController.login);
 
 // LOGIN (semua role): cukup token valid.
 authRouter.get('/me', authenticate, authController.me);
+// Tugas 5: logout mencatat audit LOGOUT (ip_address, user_agent, result). Token wajib valid -> 401 kalau tidak.
+authRouter.post('/logout', authenticate, authController.logout);

@@ -50,7 +50,7 @@ Express 5 + Drizzle ORM + SQL Server. Lanjutan Tugas 2, ditambah:
 | 404  | Data / rute tidak ditemukan                                                      |
 | 409  | Duplikat (mis. email sudah terdaftar, review ganda)                              |
 
-## Hak akses endpoint (prefix `/api/v1`)
+## Hak akses endpoint (prefix `/api/v1`, alias `/api` sejak Tugas 5)
 
 | Endpoint | Akses |
 |---|---|
@@ -70,9 +70,12 @@ Endpoint lanjutan dari Tugas 2 ikut diamankan:
 | `POST/PUT/DELETE /menu-items` | owner (hanya kantin miliknya), admin |
 | `DELETE /reviews/:id` | penulis review, admin |
 | `POST /likes`, `DELETE /likes/:id` | login; hapus hanya pemilik like / admin |
-| `GET/POST /users`, `GET/PUT /flags`, `GET/POST /audit-logs` | admin |
+| `GET/POST /users`, `GET/PUT /flags`, `GET /audit-logs`, `GET /audit-logs/:id` | admin |
+| `POST /orders` | customer |
+| `GET /orders`, `GET /orders/:id` | admin, customer (miliknya) |
+| `PATCH /orders/:id/status` | admin |
 
-**Identitas diambil dari token, bukan dari body.** `owner_id` (stall), `user_id` (review, like, audit log), dan `role` (register) tidak ada di schema body; mengirimnya akan ditolak 400 (schema `strict`).
+**Identitas diambil dari token, bukan dari body.** `owner_id` (stall), `user_id` (review, like), dan `role` (register) tidak ada di schema body; mengirimnya akan ditolak 400 (schema `strict`).
 
 ## Skema validasi (zod)
 
@@ -112,3 +115,19 @@ Contoh request lain: `docs/requests.http` (VS Code REST Client).
 Frontend React (`../frontend`) berjalan di origin berbeda, sehingga backend menambahkan `src/middlewares/cors.ts`
 (dipasang paling awal di `src/index.ts`). Origin diatur lewat `CORS_ORIGIN` di `.env` (default `http://localhost:5173`),
 dan header `Authorization` diizinkan agar token JWT bisa dikirim.
+
+## Tambahan Tugas 5: Audit Log
+
+Ringkasan (detail lengkap ada di [README utama](../README.md#tugas-5-validasi-error-handling--audit-log)):
+
+- `POST /auth/logout` (login) mencatat audit **LOGOUT**; `POST /auth/login` yang berhasil mencatat **LOGIN**. Metadata
+  berisi `role`, `ip_address`, `user_agent`, `result: "success"`. Login gagal tidak diaudit (tidak ada hasil autentikasi).
+  Keduanya *best-effort*: gagal menulis audit tidak menggagalkan autentikasi.
+- `GET /audit-logs` (filter `action`, `targetTable`, `targetId`, `userId`, `from`, `to`, pagination `page`/`pageSize`)
+  dan `GET /audit-logs/:id` (404 kalau tidak ada). Admin saja.
+- Mutasi MENU_ITEMS, ORDERS, STALLS, REVIEWS menulis audit **di transaksi yang sama** (`withTransaction` di `src/db/index.ts`).
+- `POST /audit-logs` dihapus: audit hanya ditulis backend.
+- Baseline order (D.6): `POST /orders` (customer) → `CREATE_ORDER`, `PATCH /orders/:id/status` (admin) → `UPDATE_ORDER_STATUS`.
+- Metadata mutasi mengikuti praktikum P9: `{ after }`, `{ before, after, changed }`, `{ before }`.
+- Database: `database/05-tugas5-audit-log.sql` (UTC, index, trigger append-only, DENY UPDATE/DELETE),
+  `06-tugas5-orders.sql` (ORDERS & ORDER_ITEMS), pengujian di `07-` dan `08-`.

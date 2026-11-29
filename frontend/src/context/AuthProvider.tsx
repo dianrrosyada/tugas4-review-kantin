@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { getMe, loginUser, registerUser, UNAUTHORIZED_EVENT } from '../lib/api';
+import { getMe, loginUser, logoutUser, registerUser, UNAUTHORIZED_EVENT } from '../lib/api';
 import { clearToken, getToken, setToken } from '../lib/auth-storage';
 import { useToast } from '../hooks/useToast';
 import type { AuthUser, LoginPayload, RegisterPayload } from '../types/stall';
@@ -63,12 +63,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [login],
   );
 
-  // JWT bersifat stateless: logout = menghapus token di sisi client (backend tidak punya endpoint logout).
-  const logout = useCallback(() => {
-    clearToken();
-    setUser(null);
-    setStatus('guest');
-    showToast({ type: 'success', message: 'Kamu sudah keluar.' });
+  // JWT bersifat stateless: token tetap dihapus di sisi client. Tugas 5: sebelum itu frontend
+  // memanggil POST /auth/logout supaya backend mencatat audit LOGOUT (ip_address, user_agent).
+  // Kalau request gagal (server mati / token kedaluwarsa), logout lokal TETAP dijalankan.
+  const logout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      /* abaikan: keluar dari sesi tidak boleh gagal hanya karena request logout gagal */
+    } finally {
+      clearToken();
+      setUser(null);
+      setStatus('guest');
+      showToast({ type: 'success', message: 'Kamu sudah keluar.' });
+    }
   }, [showToast]);
 
   const value = useMemo<AuthContextValue>(

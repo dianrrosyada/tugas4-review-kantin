@@ -193,16 +193,193 @@ Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 { "status": "resolved" }
-###
-GET {{base}}/audit-logs?page=1&limit=10
-Authorization: Bearer {{adminToken}}
-###
-POST {{base}}/audit-logs
-Authorization: Bearer {{adminToken}}
-Content-Type: application/json
-
-{ "action": "RESOLVE_FLAG", "target_table": "FLAGS", "target_id": 1, "metadata": { "note": "review dihapus" } }
+### AUDIT_LOGS: lihat bagian 7 (Tugas 5). POST /audit-logs sudah dihapus: audit hanya ditulis backend.
 
 ### Owner mengakses /flags -> 403
 GET {{base}}/flags
 Authorization: Bearer {{ownerToken}}
+
+
+############################################################ 7. TUGAS 5 - AUDIT LOG
+### Jalankan dulu bagian 2 (login admin/owner/customer): setiap login sudah tercatat sebagai audit LOGIN.
+### Setelah tiap request, cek juga di database (07-tugas5-uji-audit.sql) bahwa catatannya benar-benar tersimpan.
+
+### 7.1 Daftar audit (default page=1, pageSize=20) -> { status, data: { items, pagination } }
+GET {{base}}/audit-logs
+Authorization: Bearer {{adminToken}}
+
+### 7.2 Filter userId + targetId + action (digabung AND)
+GET {{base}}/audit-logs?userId=1&targetId=1&action=LOGIN&page=1&pageSize=5
+Authorization: Bearer {{adminToken}}
+
+### 7.3 Filter targetTable + rentang tanggal (from/to inklusif). Ganti tanggal sesuai hari pengujian.
+GET {{base}}/audit-logs?targetTable=USERS&from=2026-11-01&to=2026-12-31
+Authorization: Bearer {{adminToken}}
+
+### 7.4 Detail satu audit -> 200
+GET {{base}}/audit-logs/1
+Authorization: Bearer {{adminToken}}
+
+### 7.5 Detail ID tidak ada -> 404
+GET {{base}}/audit-logs/999999
+Authorization: Bearer {{adminToken}}
+
+### 7.6 Tanpa token -> 401
+GET {{base}}/audit-logs
+
+### 7.7 Owner -> 403
+GET {{base}}/audit-logs
+Authorization: Bearer {{ownerToken}}
+
+### 7.8 Customer -> 403 (endpoint detail juga)
+GET {{base}}/audit-logs/1
+Authorization: Bearer {{customerToken}}
+
+### 7.9 Validasi query -> 400 (page 0, pageSize 101, targetId bukan angka)
+GET {{base}}/audit-logs?page=0&pageSize=101&targetId=abc
+Authorization: Bearer {{adminToken}}
+
+### 7.10 Tanggal tidak ada di kalender -> 400
+GET {{base}}/audit-logs?from=2026-02-30
+Authorization: Bearer {{adminToken}}
+
+### 7.11 from lebih besar dari to -> 400
+GET {{base}}/audit-logs?from=2026-12-01&to=2026-11-01
+Authorization: Bearer {{adminToken}}
+
+### 7.12 Parameter tidak dikenal -> 400
+GET {{base}}/audit-logs?limit=10&user_id=1
+Authorization: Bearer {{adminToken}}
+
+### 7.13 LOGOUT -> 200 + audit LOGOUT (role, ip_address, user_agent, result). User-Agent diisi agar terlihat jelas.
+POST {{base}}/auth/logout
+Authorization: Bearer {{customerToken}}
+User-Agent: Mozilla/5.0 (REST Client Tugas 5)
+
+### 7.14 Cek audit LOGOUT customer (Bagas = user id 12)
+GET {{base}}/audit-logs?action=LOGOUT&userId=12
+Authorization: Bearer {{adminToken}}
+
+### 7.15 Logout tanpa token -> 401 (tidak ada audit)
+POST {{base}}/auth/logout
+
+### 7.16 Login password salah -> 401, TIDAK membuat audit (LOGIN hanya dicatat setelah autentikasi berhasil)
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "tini@kantin.test", "password": "salahsalah" }
+
+### 7.17 Cek: tidak ada audit LOGIN baru untuk Bu Tini (user id 2) dari request 7.16
+GET {{base}}/audit-logs?action=LOGIN&userId=2
+Authorization: Bearer {{adminToken}}
+
+### 7.17b Alias /api: URL persis seperti di soal Tugas 5 (sama dengan /api/v1/audit-logs)
+GET http://localhost:3000/api/audit-logs?pageSize=5
+Authorization: Bearer {{adminToken}}
+
+### 7.18 Baseline: buat menu -> audit CREATE_MENU (transaksi yang sama)
+# @name newMenu
+POST {{base}}/menu-items
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "stall_id": 1, "name": "Kwetiau Uji Audit", "price": 16000 }
+
+###
+@newMenuId = {{newMenu.response.body.data.id}}
+
+### 7.19 Ubah menu -> audit UPDATE_MENU (metadata { before, after, changed })
+PUT {{base}}/menu-items/{{newMenuId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "price": 17000 }
+
+### 7.20 Hapus menu -> audit DELETE_MENU
+DELETE {{base}}/menu-items/{{newMenuId}}
+Authorization: Bearer {{ownerToken}}
+
+### 7.21 Riwayat menu tersebut (filter targetTable + targetId)
+GET {{base}}/audit-logs?targetTable=MENU_ITEMS&targetId={{newMenuId}}
+Authorization: Bearer {{adminToken}}
+
+### 7.22 BONUS STALLS: ubah warung -> audit UPDATE_STALL
+PUT {{base}}/stalls/1
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "location": "Kantin FKIP Lt. 1" }
+
+### 7.23 BONUS REVIEWS: owner Bu Tini mereview warung 3 -> audit CREATE_REVIEW
+### (jalankan sekali; kedua kalinya 409 karena satu user hanya boleh satu review per warung)
+POST {{base}}/stalls/3/reviews
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "rating": 5, "comment": "Uji audit review" }
+
+### 7.24 Cek audit STALLS dan REVIEWS
+GET {{base}}/audit-logs?targetTable=STALLS
+Authorization: Bearer {{adminToken}}
+###
+GET {{base}}/audit-logs?targetTable=REVIEWS
+Authorization: Bearer {{adminToken}}
+
+### ---------------------------------------------------------------- D.6 BASELINE ORDER (praktikum P8/P9)
+### Jalankan dulu database/06-tugas5-orders.sql. Harga & total dihitung server dari MENU_ITEMS.
+
+### 7.25 Customer checkout -> 201 + audit CREATE_ORDER { orderCode, total, itemCount, status, items }
+# @name newOrder
+POST {{base}}/orders
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{
+  "customer_name": "Bagas",
+  "phone": "0812-3456-7890",
+  "payment_method": "qris",
+  "note": "Tidak pedas",
+  "items": [
+    { "menu_item_id": 1, "quantity": 2 },
+    { "menu_item_id": 9, "quantity": 3 }
+  ]
+}
+
+###
+@newOrderId = {{newOrder.response.body.data.id}}
+
+### 7.26 Checkout oleh owner -> 403 (hanya customer)
+POST {{base}}/orders
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{ "customer_name": "Bu Tini", "phone": "081234567890", "payment_method": "cash", "items": [{ "menu_item_id": 1, "quantity": 1 }] }
+
+### 7.27 Checkout tidak valid -> 400 (menu dobel, quantity 0, field total diselundupkan)
+POST {{base}}/orders
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{ "customer_name": "Bagas", "phone": "081234567890", "payment_method": "cash", "total": 1, "items": [{ "menu_item_id": 1, "quantity": 0 }, { "menu_item_id": 1, "quantity": 1 }] }
+
+### 7.28 Admin menyelesaikan pesanan -> 200 + audit UPDATE_ORDER_STATUS { orderCode, before, after }
+PATCH {{base}}/orders/{{newOrderId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "completed" }
+
+### 7.29 Ubah lagi pesanan yang sudah final -> 409 (tidak ada audit baru)
+PATCH {{base}}/orders/{{newOrderId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "status": "cancelled" }
+
+### 7.30 Detail pesanan (customer pemilik / admin)
+GET {{base}}/orders/{{newOrderId}}
+Authorization: Bearer {{customerToken}}
+
+### 7.31 Riwayat audit pesanan tersebut (CREATE_ORDER + UPDATE_ORDER_STATUS)
+GET {{base}}/audit-logs?targetTable=ORDERS&targetId={{newOrderId}}
+Authorization: Bearer {{adminToken}}

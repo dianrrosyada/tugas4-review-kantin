@@ -1,5 +1,5 @@
-import { and, count, eq, like } from 'drizzle-orm';
-import { getDb } from '../db/index.ts';
+import { and, count, eq, inArray, like } from 'drizzle-orm';
+import { getDb, type DbExecutor } from '../db/index.ts';
 import { menuItems, stalls } from '../db/schema.ts';
 import type { ListMenuItemQuery } from '../dtos/menuItem.dto.ts';
 
@@ -49,19 +49,31 @@ export const menuItemRepository = {
     return rows[0];
   },
 
-  async create(data: typeof menuItems.$inferInsert) {
+  /** Tugas 5 (order): ambil beberapa menu sekaligus untuk menghitung harga checkout di server. */
+  async findManyByIds(ids: number[]) {
+    if (ids.length === 0) return [];
     const db = await getDb();
+    return db
+      .select(withStall)
+      .from(menuItems)
+      .innerJoin(stalls, eq(menuItems.stall_id, stalls.id))
+      .where(inArray(menuItems.id, ids));
+  },
+
+  /** `exec` opsional: isi dengan `tx` supaya INSERT ikut transaksi yang sama dengan audit-nya. */
+  async create(data: typeof menuItems.$inferInsert, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     const [row] = await db.insert(menuItems).output({ id: menuItems.id }).values(data);
     return row!.id;
   },
 
-  async update(id: number, data: Partial<typeof menuItems.$inferInsert>) {
-    const db = await getDb();
+  async update(id: number, data: Partial<typeof menuItems.$inferInsert>, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     await db.update(menuItems).set(data).where(eq(menuItems.id, id));
   },
 
-  async delete(id: number) {
-    const db = await getDb();
+  async delete(id: number, exec?: DbExecutor) {
+    const db = exec ?? (await getDb());
     await db.delete(menuItems).where(eq(menuItems.id, id));
   },
 };

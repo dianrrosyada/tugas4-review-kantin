@@ -169,7 +169,7 @@ BEGIN
         (3, 1,  N'DISMISS_FLAG',     N'FLAGS',       4, N'{"old_status":"pending","new_status":"dismissed"}'),
         (4, 1,  N'RESOLVE_FLAG',     N'FLAGS',       6, N'{"old_status":"pending","new_status":"resolved"}'),
         (5, 2,  N'UPDATE_STALL',     N'STALLS',      1, N'{"field":"description"}'),
-        (6, 3,  N'CREATE_MENU_ITEM', N'MENU_ITEMS',  5, N'{"name":"Bakso Urat Jumbo","price":18000}'),
+        (6, 3,  N'CREATE_MENU',      N'MENU_ITEMS',  5, N'{"name":"Bakso Urat Jumbo","price":18000}'),
         (7, 12, N'CREATE_REVIEW',    N'REVIEWS',     1, N'{"rating":5}');
     SET IDENTITY_INSERT dbo.AUDIT_LOGS OFF;
     DBCC CHECKIDENT ('dbo.AUDIT_LOGS', RESEED, 7) WITH NO_INFOMSGS;
